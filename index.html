@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>GitHub Profile Analyzer</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:Arial;
+}
+
+body{
+background:#f4f6f9;
+transition:0.3s;
+}
+
+.dark{
+background:#121212;
+color:white;
+}
+
+header{
+display:flex;
+justify-content:space-between;
+align-items:center;
+padding:15px 40px;
+background:#24292e;
+color:white;
+}
+
+header button{
+padding:8px 12px;
+border:none;
+border-radius:5px;
+cursor:pointer;
+}
+
+.container{
+width:90%;
+max-width:1000px;
+margin:auto;
+padding:30px 0;
+text-align:center;
+}
+
+.search-box{
+margin-bottom:20px;
+}
+
+.search-box input{
+padding:10px;
+width:250px;
+border-radius:5px;
+border:1px solid #ccc;
+}
+
+.search-box button{
+padding:10px 15px;
+background:#24292e;
+color:white;
+border:none;
+border-radius:5px;
+cursor:pointer;
+}
+
+.profile{
+background:white;
+padding:20px;
+border-radius:10px;
+box-shadow:0 0 10px rgba(0,0,0,0.1);
+margin-top:20px;
+}
+
+.dark .profile{
+background:#1e1e1e;
+}
+
+.profile img{
+width:120px;
+border-radius:50%;
+margin-bottom:10px;
+}
+
+.stats{
+display:flex;
+justify-content:center;
+gap:30px;
+margin-top:10px;
+}
+
+.repo-container{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+gap:15px;
+margin-top:20px;
+}
+
+.repo{
+background:white;
+padding:15px;
+border-radius:8px;
+box-shadow:0 0 5px rgba(0,0,0,0.1);
+}
+
+.dark .repo{
+background:#1e1e1e;
+}
+
+canvas{
+max-width:400px;
+margin:30px auto;
+}
+
+.loading{
+font-size:18px;
+margin-top:10px;
+}
+
+.error{
+color:red;
+margin-top:10px;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>GitHub Profile Analyzer</h2>
+<button onclick="toggleTheme()">🌙 Toggle</button>
+</header>
+
+<div class="container">
+
+<div class="search-box">
+<input id="username" placeholder="Enter GitHub Username">
+<button onclick="getProfile()">Analyze</button>
+</div>
+
+<div id="loading" class="loading"></div>
+<div id="error" class="error"></div>
+
+<div id="profile"></div>
+
+<h3 style="margin-top:20px;">Top Repositories</h3>
+<div id="repos" class="repo-container"></div>
+
+<h3 style="margin-top:20px;">Language Distribution</h3>
+<canvas id="langChart"></canvas>
+
+</div>
+
+<script>
+
+let chart
+
+async function getProfile(){
+
+const username=document.getElementById("username").value
+document.getElementById("loading").innerText="Loading..."
+document.getElementById("error").innerText=""
+document.getElementById("profile").innerHTML=""
+document.getElementById("repos").innerHTML=""
+
+try{
+
+const user=await fetch(`https://api.github.com/users/${username}`)
+const userData=await user.json()
+
+if(userData.message==="Not Found"){
+throw "User not found"
+}
+
+const repos=await fetch(`https://api.github.com/users/${username}/repos`)
+const repoData=await repos.json()
+
+showProfile(userData)
+showRepos(repoData)
+showLanguages(repoData)
+
+document.getElementById("loading").innerText=""
+
+}catch(err){
+
+document.getElementById("loading").innerText=""
+document.getElementById("error").innerText="GitHub user not found"
+
+}
+
+}
+
+function showProfile(data){
+
+document.getElementById("profile").innerHTML=`
+
+<div class="profile">
+
+<img src="${data.avatar_url}">
+
+<h2>${data.name || data.login}</h2>
+
+<p>${data.bio || ""}</p>
+
+<p>📍 ${data.location || "No location"}</p>
+
+<p>📅 Joined: ${data.created_at.substring(0,10)}</p>
+
+<div class="stats">
+<div><strong>${data.followers}</strong><br>Followers</div>
+<div><strong>${data.following}</strong><br>Following</div>
+<div><strong>${data.public_repos}</strong><br>Repos</div>
+</div>
+
+<br>
+
+<a href="${data.html_url}" target="_blank">
+View GitHub Profile
+</a>
+
+</div>
+
+`
+
+}
+
+function showRepos(repos){
+
+const repoContainer=document.getElementById("repos")
+
+repos
+.sort((a,b)=>b.stargazers_count-a.stargazers_count)
+.slice(0,6)
+.forEach(repo=>{
+
+repoContainer.innerHTML+=`
+
+<div class="repo">
+<h4>${repo.name}</h4>
+<p>⭐ ${repo.stargazers_count}</p>
+<p>${repo.language || "No Language"}</p>
+<a href="${repo.html_url}" target="_blank">Open Repo</a>
+</div>
+
+`
+
+})
+
+}
+
+function showLanguages(repos){
+
+let languages={}
+
+repos.forEach(repo=>{
+
+if(repo.language){
+languages[repo.language]=(languages[repo.language]||0)+1
+}
+
+})
+
+const labels=Object.keys(languages)
+const data=Object.values(languages)
+
+if(chart){
+chart.destroy()
+}
+
+chart=new Chart(document.getElementById("langChart"),{
+
+type:"doughnut",
+
+data:{
+labels:labels,
+datasets:[{data:data}]
+}
+
+})
+
+}
+
+function toggleTheme(){
+
+document.body.classList.toggle("dark")
+
+if(document.body.classList.contains("dark")){
+localStorage.setItem("theme","dark")
+}else{
+localStorage.setItem("theme","light")
+}
+
+}
+
+if(localStorage.getItem("theme")==="dark"){
+document.body.classList.add("dark")
+}
+
+</script>
+
+</body>
+</html>
